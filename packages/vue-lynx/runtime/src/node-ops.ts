@@ -42,6 +42,18 @@ const DIMENSIONLESS = new Set([
  */
 const _warnedProps: Set<string> | undefined = __DEV__ ? new Set() : undefined;
 
+function shallowEqualStyle(
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+): boolean {
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  for (const key of keys) {
+    if (!Object.is(a[key], b[key]) || !(key in b)) return false;
+  }
+  return true;
+}
+
 function normalizeStyle(
   style: Record<string, unknown>,
 ): Record<string, unknown> {
@@ -527,6 +539,11 @@ export const nodeOps: RendererOptions<ShadowElement, ShadowElement> = {
       const style = nextValue != null && typeof nextValue === 'object'
         ? normalizeStyle(nextValue as Record<string, unknown>)
         : {};
+      // Templates recreate inline `:style="{...}"` objects on every render.
+      // Re-sending an unchanged style is wasted cross-thread traffic and,
+      // worse, clobbers styles a main-thread function applied in the
+      // meantime (e.g. `setStyleProperty` from a `runOnMainThread` call).
+      if (prevValue != null && shallowEqualStyle(el._style, style)) return;
       el._style = style;
       const effective = el._vShowHidden ? { ...style, display: 'none' } : style;
       pushOp(OP.SET_STYLE, el.id, effective);
