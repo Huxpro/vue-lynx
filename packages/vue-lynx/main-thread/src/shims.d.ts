@@ -34,17 +34,4 @@ declare global {
     cssId: number,
     entryName?: string,
   ): void;
-
-  /** Lynx runtime — cross-thread communication */
-  const lynx: {
-    getJSContext(): {
-      dispatchEvent(event: { type: string; data: string }): void;
-      addEventListener(
-        type: string,
-        handler: (event: { data?: unknown }) => void,
-      ): void;
-    };
-    SystemInfo?: Record<string, unknown>;
-    [key: string]: unknown;
-  };
 }

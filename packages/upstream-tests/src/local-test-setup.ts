@@ -38,7 +38,14 @@ export function resetCapturedOps(): void {
 // lynx stub
 // ---------------------------------------------------------------------------
 
+// The page's App object: `@lynx-js/lynx-runtime/bts` binds page-scoped
+// capabilities (messages, events, lifetime) to whatever lynx.getApp() returns.
+const appStub = {};
+
 const lynxStub = {
+  getApp() {
+    return appStub;
+  },
   getNativeApp() {
     return {
       callLepusMethod(

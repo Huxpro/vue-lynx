@@ -2,8 +2,9 @@
  * Vitest setup file for Vue Lynx testing library.
  *
  * Creates a LynxTestingEnv, wires up the dual-thread pipeline:
- * - Main Thread: renderPage, vuePatchUpdate (PAPI ops executor)
- * - Background Thread: publishEvent, lynx.getNativeApp().callLepusMethod
+ * - Main Thread: renderPage (via @lynx-js/lynx-runtime/mts), vuePatchUpdate
+ * - Background Thread: event entries (via @lynx-js/lynx-runtime/bts),
+ *   lynx.getNativeApp().callLepusMethod
  *
  * This runs BEFORE any test module is imported, so by the time Vue's runtime
  * modules load, all ambient globals (lynx, lynxCoreInject, __MAIN_THREAD__, etc.)
@@ -16,6 +17,14 @@ import { LynxTestingEnv } from '@lynx-js/testing-environment';
 // --- Create the testing environment -----------------------------------------
 
 const jsdom = new JSDOM('<!DOCTYPE html><html><body></body></html>');
+// `@lynx-js/lynx-runtime/bts` resolves the page through `lynx.getApp()`, which
+// real hosts (lynx-core) provide but @lynx-js/testing-environment only added
+// in 0.3.4.  Mirror that release: expose the same App object the AMD wrapper
+// injects as `lynxCoreInject.tt`.  The hook runs for every (re)injection.
+(globalThis as any).onInjectBackgroundThreadGlobals = (target: any) => {
+  target.lynx.getApp ??= () => target.lynxCoreInject.tt;
+};
+
 const lynxTestingEnv = new LynxTestingEnv(jsdom);
 
 // Expose globally so render() / fireEvent() can access it.
@@ -31,7 +40,8 @@ if (typeof (globalThis as any).registerWorkletInternal === 'undefined') {
   (globalThis as any).registerWorkletInternal = () => {};
 }
 
-// The main-thread entry-main.ts sets globalThis.renderPage, vuePatchUpdate, etc.
+// The main-thread entry-main.ts initialises @lynx-js/lynx-runtime/mts (which
+// installs globalThis.renderPage & co.) and sets globalThis.vuePatchUpdate.
 await import('vue-lynx/main-thread');
 
 // Capture the functions set on globalThis by entry-main.ts
@@ -51,10 +61,17 @@ Object.assign(mtGlobal, mainThreadFns);
 
 lynxTestingEnv.switchToBackgroundThread();
 
-// Import entry-background which sets publishEvent on lynxCoreInject.tt and globalThis.
+// Import entry-background, which binds the page through
+// @lynx-js/lynx-runtime/bts and claims the App's event entries.
 await import('vue-lynx/entry-background');
 
-// Capture the publishEvent function reference for re-wiring after resets.
+// Capture the event entries the runtime installed on the App (tt) so they can
+// be re-wired after resets, which replace `lynxCoreInject.tt` wholesale.
+const ttEventEntries = {
+  publishEvent: (globalThis as any).lynxCoreInject.tt.publishEvent,
+  publicComponentEvent: (globalThis as any).lynxCoreInject.tt
+    .publicComponentEvent,
+};
 const publishEventFn = (globalThis as any).publishEvent;
 
 // Also store on the BG thread globalThis.
@@ -73,9 +90,10 @@ bgGlobal.publishEvent = publishEventFn;
 };
 
 (globalThis as any).onSwitchedToBackgroundThread = () => {
-  // Re-install publishEvent on lynxCoreInject.tt and globalThis
+  // Re-install the runtime's event entries on lynxCoreInject.tt and the
+  // legacy publishEvent global
   if ((globalThis as any).lynxCoreInject?.tt) {
-    (globalThis as any).lynxCoreInject.tt.publishEvent = publishEventFn;
+    Object.assign((globalThis as any).lynxCoreInject.tt, ttEventEntries);
   }
   (globalThis as any).publishEvent = publishEventFn;
 };

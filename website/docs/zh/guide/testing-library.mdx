@@ -70,6 +70,12 @@ import { LynxTestingEnv } from '@lynx-js/testing-environment';
 
 // Create the testing environment
 const jsdom = new JSDOM('<!DOCTYPE html><html><body></body></html>');
+// vue-lynx 通过 `@lynx-js/lynx-runtime` 绑定页面，它使用 `lynx.getApp()` 解析
+// 页面的 App 对象；`@lynx-js/testing-environment` 在 0.3.4 之前没有提供该方法。
+(globalThis as any).onInjectBackgroundThreadGlobals = (target: any) => {
+  target.lynx.getApp ??= () => target.lynxCoreInject.tt;
+};
+
 const lynxTestingEnv = new LynxTestingEnv(jsdom);
 (globalThis as any).lynxTestingEnv = lynxTestingEnv;
 
@@ -94,17 +100,23 @@ Object.assign(mtGlobal, mainThreadFns);
 lynxTestingEnv.switchToBackgroundThread();
 await import('vue-lynx/entry-background');
 
+// 运行时安装在 App (tt) 上的事件入口
+const ttEventEntries = {
+  publishEvent: (globalThis as any).lynxCoreInject.tt.publishEvent,
+  publicComponentEvent: (globalThis as any).lynxCoreInject.tt
+    .publicComponentEvent,
+};
 const publishEventFn = (globalThis as any).publishEvent;
 const bgGlobal = lynxTestingEnv.backgroundThread.globalThis as any;
 bgGlobal.publishEvent = publishEventFn;
 
-// Re-wire globals after env resets between tests
+// 测试间环境重置后重新接线
 (globalThis as any).onSwitchedToMainThread = () => {
   Object.assign(globalThis, mainThreadFns);
 };
 (globalThis as any).onSwitchedToBackgroundThread = () => {
   if ((globalThis as any).lynxCoreInject?.tt) {
-    (globalThis as any).lynxCoreInject.tt.publishEvent = publishEventFn;
+    Object.assign((globalThis as any).lynxCoreInject.tt, ttEventEntries);
   }
   (globalThis as any).publishEvent = publishEventFn;
 };

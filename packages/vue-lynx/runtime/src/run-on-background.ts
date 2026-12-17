@@ -12,6 +12,9 @@
  * Ported from React Lynx's execMap.ts + runOnBackground.ts + indexMap.ts.
  */
 
+import type { BTSPageRuntime, Unsubscribe } from '@lynx-js/lynx-runtime';
+import { bindPage } from '@lynx-js/lynx-runtime/bts';
+
 import type { JsFnHandle, Worklet } from './worklet-types.js';
 
 const RUN_ON_BACKGROUND = 'Lynx.Worklet.runOnBackground';
@@ -80,6 +83,8 @@ class WorkletExecIdMap extends IndexMap<Worklet> {
 // ---------------------------------------------------------------------------
 
 let execIdMap: WorkletExecIdMap | undefined;
+let page: BTSPageRuntime | undefined;
+let stopListening: Unsubscribe | undefined;
 
 // ---------------------------------------------------------------------------
 // registerWorkletCtx — call before sending worklet ctx to MT via ops
@@ -96,7 +101,8 @@ export function registerWorkletCtx(ctx: Worklet): void {
 
 function init(): void {
   execIdMap = new WorkletExecIdMap();
-  lynx.getCoreContext().addEventListener(RUN_ON_BACKGROUND, runJSFunction);
+  page = bindPage();
+  stopListening = page.onMessage<string>(RUN_ON_BACKGROUND, runJSFunction);
 }
 
 // ---------------------------------------------------------------------------
@@ -109,8 +115,8 @@ interface RunOnBackgroundData {
   resolveId: number;
 }
 
-function runJSFunction(event: { data?: unknown }): void {
-  const data = JSON.parse(event.data as string) as RunOnBackgroundData;
+function runJSFunction(raw: string): void {
+  const data = JSON.parse(raw) as RunOnBackgroundData;
   const handle = execIdMap!.findJsFnHandle(
     data.obj._execId,
     data.obj._jsFnId,
@@ -121,10 +127,10 @@ function runJSFunction(event: { data?: unknown }): void {
     );
   }
   const returnValue = handle._fn(...data.params);
-  lynx.getCoreContext().dispatchEvent({
-    type: FUNCTION_CALL_RET,
-    data: JSON.stringify({ resolveId: data.resolveId, returnValue }),
-  });
+  page!.sendMessage<string>(
+    FUNCTION_CALL_RET,
+    JSON.stringify({ resolveId: data.resolveId, returnValue }),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -152,5 +158,8 @@ export function runOnBackground<R, Fn extends (...args: unknown[]) => R>(
 // ---------------------------------------------------------------------------
 
 export function resetRunOnBackgroundState(): void {
+  stopListening?.();
+  stopListening = undefined;
+  page = undefined;
   execIdMap = undefined;
 }

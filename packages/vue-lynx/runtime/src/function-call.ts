@@ -11,23 +11,27 @@
  * This module listens for that event and resolves the corresponding Promise.
  */
 
+import type { Unsubscribe } from '@lynx-js/lynx-runtime';
+import { bindPage } from '@lynx-js/lynx-runtime/bts';
+
 import type { RunWorkletCtxRetData } from './worklet-types.js';
 
 const FUNCTION_CALL_RET = 'Lynx.Worklet.FunctionCallRet';
 
 let resolveMap: Map<number, (value: unknown) => void> | undefined;
 let nextResolveId = 1;
+let stopListening: Unsubscribe | undefined;
 
 function initReturnValueListener(): void {
   resolveMap = new Map();
-  lynx.getCoreContext().addEventListener(
+  stopListening = bindPage().onMessage<string>(
     FUNCTION_CALL_RET,
     onFunctionCallRet,
   );
 }
 
-function onFunctionCallRet(event: { data?: unknown }): void {
-  const data = JSON.parse(event.data as string) as RunWorkletCtxRetData;
+function onFunctionCallRet(raw: string): void {
+  const data = JSON.parse(raw) as RunWorkletCtxRetData;
   const resolve = resolveMap!.get(data.resolveId);
   if (resolve) {
     resolveMap!.delete(data.resolveId);
@@ -50,6 +54,8 @@ export function onFunctionCall(resolve: (value: unknown) => void): number {
 
 /** Reset module state — for testing only. */
 export function resetFunctionCallState(): void {
+  stopListening?.();
+  stopListening = undefined;
   resolveMap = undefined;
   nextResolveId = 1;
 }

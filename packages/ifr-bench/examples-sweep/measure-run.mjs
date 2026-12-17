@@ -36,6 +36,11 @@ const bundlePath = process.argv[2];
 const bundle = JSON.parse(fs.readFileSync(bundlePath, 'utf8'));
 
 const jsdom = new JSDOM('<!DOCTYPE html><html><body></body></html>');
+// vue-lynx binds its page through `@lynx-js/lynx-runtime/bts`, which resolves
+// the App via `lynx.getApp()`; testing-environment < 0.3.4 does not expose it.
+globalThis.onInjectBackgroundThreadGlobals = (target) => {
+  target.lynx.getApp ??= () => target.lynxCoreInject.tt;
+};
 const env = new LynxTestingEnv(jsdom);
 globalThis.lynxTestingEnv = env;
 

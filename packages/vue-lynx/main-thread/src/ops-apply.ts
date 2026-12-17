@@ -10,6 +10,7 @@
  * each operation using Lynx PAPI.
  */
 
+import { flushElementTree, isDestroyed } from '@lynx-js/lynx-runtime/mts';
 import { OP } from 'vue-lynx/internal/ops';
 
 import {
@@ -314,8 +315,10 @@ export function applyOps(ops: unknown[], flush = true): void {
 
   flushListUpdates();
 
-  // Flush all pending PAPI changes to the native layer in one shot.
-  if (flush) __FlushElementTree();
+  // Flush all pending PAPI changes to the native layer in one shot.  A batch
+  // can still arrive while the page is being torn down; the runtime refuses
+  // to flush a destroyed host, and there is nothing left to paint anyway.
+  if (flush && !isDestroyed()) flushElementTree();
 }
 
 /** Expose elements map so entry-main.ts can seed the page-root entry. */

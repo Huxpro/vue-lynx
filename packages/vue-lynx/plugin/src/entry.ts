@@ -90,7 +90,7 @@ interface WebpackCompiler {
  *    `hasChunkEntryDependentChunks(chunk)` is true. For MT entries without
  *    async chunk dependencies this is false, so webpack never generates the
  *    `__webpack_require__(entryModuleId)` startup call. Module factories
- *    (including entry-main.ts which sets globalThis.renderPage etc.) never
+ *    (including entry-main.ts which registers onRenderPage etc.) never
  *    execute. We fix this by explicitly requesting `RuntimeGlobals.startup`
  *    for any chunk whose entry layer is MAIN_THREAD.
  *
@@ -347,7 +347,7 @@ export function applyEntry(
   // JS/TS files → LEPUS transform directly.
   //
   // IMPORTANT: The bootstrap packages (vue-lynx/main-thread and its deps)
-  // must be excluded — they set up globalThis.renderPage/processData/etc. and
+  // must be excluded — they set up the renderPage/processData/etc. hooks and
   // must execute as-is. In pnpm workspaces, these resolve to real paths under
   // packages/vue/ (not node_modules), so we exclude them explicitly.
   api.modifyBundlerChain((chain, { environment }) => {

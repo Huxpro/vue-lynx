@@ -10,6 +10,8 @@
  * pass generates `runOnBackground(_jsFnK)` calls that resolve to this global.
  */
 
+import { onMessage, sendMessage } from '@lynx-js/lynx-runtime/mts';
+
 const RUN_ON_BACKGROUND = 'Lynx.Worklet.runOnBackground';
 const FUNCTION_CALL_RET = 'Lynx.Worklet.FunctionCallRet';
 
@@ -19,22 +21,23 @@ const FUNCTION_CALL_RET = 'Lynx.Worklet.FunctionCallRet';
 
 let resolveMap: Map<number, (v: unknown) => void> | undefined;
 let nextResolveId = 1;
+let stopListening: (() => void) | undefined;
 
 function initReturnListener(): void {
   resolveMap = new Map();
-  lynx.getJSContext().addEventListener(
-    FUNCTION_CALL_RET,
-    (event: { data?: unknown }) => {
-      const { resolveId, returnValue } = JSON.parse(
-        event.data as string,
-      ) as { resolveId: number; returnValue: unknown };
-      const resolve = resolveMap!.get(resolveId);
-      if (resolve) {
-        resolveMap!.delete(resolveId);
-        resolve(returnValue);
-      }
-    },
-  );
+  stopListening = onMessage<string>(FUNCTION_CALL_RET, onFunctionCallRet);
+}
+
+function onFunctionCallRet(raw: string): void {
+  const { resolveId, returnValue } = JSON.parse(raw) as {
+    resolveId: number;
+    returnValue: unknown;
+  };
+  const resolve = resolveMap!.get(resolveId);
+  if (resolve) {
+    resolveMap!.delete(resolveId);
+    resolve(returnValue);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -47,14 +50,14 @@ function dispatch(
   execId: number,
   resolveId: number,
 ): void {
-  lynx.getJSContext().dispatchEvent({
-    type: RUN_ON_BACKGROUND,
-    data: JSON.stringify({
+  sendMessage<string>(
+    RUN_ON_BACKGROUND,
+    JSON.stringify({
       obj: { _jsFnId: fnId, _execId: execId },
       params,
       resolveId,
     }),
-  });
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -110,6 +113,8 @@ export function runOnBackground(
 
 /** Reset module state — for testing only. */
 export function resetRunOnBackgroundMtState(): void {
+  stopListening?.();
+  stopListening = undefined;
   resolveMap = undefined;
   nextResolveId = 1;
 }
