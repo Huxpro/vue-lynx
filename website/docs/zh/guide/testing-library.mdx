@@ -70,7 +70,7 @@ import { LynxTestingEnv } from '@lynx-js/testing-environment';
 
 // Create the testing environment
 const jsdom = new JSDOM('<!DOCTYPE html><html><body></body></html>');
-const lynxTestingEnv = new LynxTestingEnv(jsdom);
+const lynxTestingEnv = new LynxTestingEnv({ window: jsdom.window });
 (globalThis as any).lynxTestingEnv = lynxTestingEnv;
 
 // Wire Main Thread globals
@@ -94,17 +94,23 @@ Object.assign(mtGlobal, mainThreadFns);
 lynxTestingEnv.switchToBackgroundThread();
 await import('vue-lynx/entry-background');
 
+// 运行时安装在 App (tt) 上的事件入口
+const ttEventEntries = {
+  publishEvent: (globalThis as any).lynxCoreInject.tt.publishEvent,
+  publicComponentEvent: (globalThis as any).lynxCoreInject.tt
+    .publicComponentEvent,
+};
 const publishEventFn = (globalThis as any).publishEvent;
 const bgGlobal = lynxTestingEnv.backgroundThread.globalThis as any;
 bgGlobal.publishEvent = publishEventFn;
 
-// Re-wire globals after env resets between tests
+// 测试间环境重置后重新接线
 (globalThis as any).onSwitchedToMainThread = () => {
   Object.assign(globalThis, mainThreadFns);
 };
 (globalThis as any).onSwitchedToBackgroundThread = () => {
   if ((globalThis as any).lynxCoreInject?.tt) {
-    (globalThis as any).lynxCoreInject.tt.publishEvent = publishEventFn;
+    Object.assign((globalThis as any).lynxCoreInject.tt, ttEventEntries);
   }
   (globalThis as any).publishEvent = publishEventFn;
 };

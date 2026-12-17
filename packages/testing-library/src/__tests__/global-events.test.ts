@@ -68,18 +68,27 @@ describe('entry-background lifecycle wrapper', () => {
 
   it('preserves the existing tt.OnLifecycleEvent handler when installing the wrapper', async () => {
     const trigger = vi.fn();
+    const prevOnLifecycleEvent = vi.fn();
+    const tt: {
+      OnLifecycleEvent?: (event: [string, unknown]) => void;
+      publishEvent?: unknown;
+      publicComponentEvent?: unknown;
+    } = {
+      OnLifecycleEvent: prevOnLifecycleEvent,
+    };
     (globalThis as any).lynx = {
+      // bindPage() resolves the page's App through lynx.getApp().
+      getApp: () => tt,
       getJSModule: (name: string) =>
         name === 'GlobalEventEmitter' ? { trigger } : undefined,
-    };
-
-    const prevOnLifecycleEvent = vi.fn();
-    const tt: { OnLifecycleEvent?: (event: [string, unknown]) => void } = {
-      OnLifecycleEvent: prevOnLifecycleEvent,
     };
     (globalThis as any).lynxCoreInject = { tt };
 
     await import('../../../vue-lynx/runtime/src/entry-background.js');
+
+    // The runtime claimed both event entries on the App.
+    expect(tt.publishEvent).toBeTypeOf('function');
+    expect(tt.publicComponentEvent).toBeTypeOf('function');
 
     // The wrapper replaced the original handler.
     expect(tt.OnLifecycleEvent).not.toBe(prevOnLifecycleEvent);
@@ -97,6 +106,30 @@ describe('entry-background lifecycle wrapper', () => {
     // ...and the previously-registered handler is preserved.
     expect(prevOnLifecycleEvent).toHaveBeenCalledWith(event);
   });
+
+  it('routes page and component events from the App to registered handlers', async () => {
+    const tt: Record<string, any> = {};
+    (globalThis as any).lynx = { getApp: () => tt };
+    (globalThis as any).lynxCoreInject = { tt };
+
+    await import('../../../vue-lynx/runtime/src/entry-background.js');
+    const { register, unregister } = await import(
+      '../../../vue-lynx/runtime/src/event-registry.js'
+    );
+
+    const handler = vi.fn();
+    const sign = register(handler);
+    try {
+      tt.publishEvent(sign, { type: 'tap' });
+      expect(handler).toHaveBeenLastCalledWith({ type: 'tap' });
+
+      tt.publicComponentEvent('cid-1', sign, { type: 'longpress' });
+      expect(handler).toHaveBeenLastCalledWith({ type: 'longpress' });
+      expect(handler).toHaveBeenCalledTimes(2);
+    } finally {
+      unregister(sign);
+    }
+  });
 });
 
 describe('useGlobalEvent', () => {
@@ -110,13 +143,39 @@ describe('useGlobalEvent', () => {
     (globalThis as any).lynx = prevLynx;
   });
 
-  it('subscribes on call and unsubscribes when the scope is disposed', () => {
-    const addListener = vi.fn();
-    const removeListener = vi.fn();
-    (globalThis as any).lynx = {
-      getJSModule: (name: string) =>
-        name === 'GlobalEventEmitter' ? { addListener, removeListener } : undefined,
+  /** Minimal stand-in for lynx-core's GlobalEventEmitter. */
+  function createEmitter() {
+    const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
+    return {
+      addListener: vi.fn((name: string, fn: (...args: unknown[]) => void) => {
+        listeners.set(name, [...(listeners.get(name) ?? []), fn]);
+      }),
+      removeListener: vi.fn(
+        (name: string, fn: (...args: unknown[]) => void) => {
+          listeners.set(
+            name,
+            (listeners.get(name) ?? []).filter((l) => l !== fn),
+          );
+        },
+      ),
+      emit(name: string, ...args: unknown[]) {
+        for (const fn of [...(listeners.get(name) ?? [])]) fn(...args);
+      },
     };
+  }
+
+  function installPage(emitter: unknown) {
+    const tt = {};
+    (globalThis as any).lynx = {
+      getApp: () => tt,
+      getJSModule: (name: string) =>
+        name === 'GlobalEventEmitter' ? emitter : undefined,
+    };
+  }
+
+  it('subscribes on call and unsubscribes when the scope is disposed', () => {
+    const emitter = createEmitter();
+    installPage(emitter);
 
     const handler = vi.fn();
     const scope = effectScope();
@@ -124,17 +183,48 @@ describe('useGlobalEvent', () => {
       useGlobalEvent('keyboardstatuschanged', handler);
     });
 
-    // Subscribed immediately with the same handler reference.
-    expect(addListener).toHaveBeenCalledWith('keyboardstatuschanged', handler);
-    expect(removeListener).not.toHaveBeenCalled();
+    // Subscribed immediately on the page's GlobalEventEmitter.
+    expect(emitter.addListener).toHaveBeenCalledTimes(1);
+    expect(emitter.addListener.mock.calls[0]![0]).toBe('keyboardstatuschanged');
+    expect(emitter.removeListener).not.toHaveBeenCalled();
 
-    // Disposing the scope removes exactly that listener.
+    emitter.emit('keyboardstatuschanged', 'on', 300);
+    expect(handler).toHaveBeenCalledWith('on', 300);
+
+    // Disposing the scope detaches from the emitter.
     scope.stop();
-    expect(removeListener).toHaveBeenCalledWith('keyboardstatuschanged', handler);
+    expect(emitter.removeListener).toHaveBeenCalledTimes(1);
+    emitter.emit('keyboardstatuschanged', 'off', 0);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps scopes that share one handler function independent', () => {
+    const emitter = createEmitter();
+    installPage(emitter);
+
+    const handler = vi.fn();
+    const scopeA = effectScope();
+    const scopeB = effectScope();
+    scopeA.run(() => useGlobalEvent('exposure', handler));
+    scopeB.run(() => useGlobalEvent('exposure', handler));
+
+    emitter.emit('exposure', 1);
+    expect(handler).toHaveBeenCalledTimes(2);
+
+    // Stopping one scope must not unsubscribe the other.
+    scopeA.stop();
+    emitter.emit('exposure', 2);
+    expect(handler).toHaveBeenCalledTimes(3);
+
+    scopeB.stop();
+    emitter.emit('exposure', 3);
+    expect(handler).toHaveBeenCalledTimes(3);
   });
 
   it('does not throw when GlobalEventEmitter is unavailable', () => {
-    (globalThis as any).lynx = { getJSModule: () => undefined };
+    const tt = {};
+    (globalThis as any).lynx = { getApp: () => tt, getJSModule: () => undefined };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     const scope = effectScope();
     expect(() => {
@@ -143,5 +233,20 @@ describe('useGlobalEvent', () => {
       });
       scope.stop();
     }).not.toThrow();
+    warn.mockRestore();
+  });
+
+  it('does not throw when no page can be resolved', () => {
+    (globalThis as any).lynx = undefined;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const scope = effectScope();
+    expect(() => {
+      scope.run(() => {
+        useGlobalEvent('keyboardstatuschanged', vi.fn());
+      });
+      scope.stop();
+    }).not.toThrow();
+    warn.mockRestore();
   });
 });

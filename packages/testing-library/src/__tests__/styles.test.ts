@@ -26,6 +26,38 @@ describe('styles', () => {
     });
   });
 
+  it('does not re-send an inline style that did not change', () => {
+    const el = new ShadowElement('view', 43);
+
+    nodeOps.patchProp(el, 'style', null, { width: 10, color: 'red' });
+    takeOps();
+
+    // A fresh but equal object, as a template `:style="{...}"` produces on
+    // every render. Re-sending it would overwrite styles that a main-thread
+    // function applied in the meantime.
+    nodeOps.patchProp(
+      el,
+      'style',
+      { width: 10, color: 'red' },
+      { width: 10, color: 'red' },
+    );
+    expect(takeOps()).toEqual([]);
+
+    nodeOps.patchProp(
+      el,
+      'style',
+      { width: 10, color: 'red' },
+      { width: 10, color: 'blue' },
+    );
+    const ops = takeOps();
+    expect(ops[0]).toBe(OP.SET_STYLE);
+    expect(ops[2]).toMatchObject({ width: '10px', color: 'blue' });
+
+    // Removing a key is a change too.
+    nodeOps.patchProp(el, 'style', { width: 10, color: 'blue' }, { width: 10 });
+    expect(takeOps()[0]).toBe(OP.SET_STYLE);
+  });
+
   it('applies inline styles', () => {
     const Comp = defineComponent({
       render() {

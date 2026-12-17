@@ -81,8 +81,11 @@ async function succeed() {
     const source = await fs.readFile(mainThreadBundle, 'utf8');
     // Regexes stay loose on quoting/formatting so Rspack codegen changes
     // don't break the smoke test; they only assert the bootstrap survived.
+    // renderPage is installed on the host by @lynx-js/lynx-runtime/mts
+    // (`host.renderPage = ...`), which vue-lynx subscribes to via
+    // onRenderPage(); __CreatePage proves the Vue bootstrap itself is there.
     if (
-      !/g\[['"]renderPage['"]\]\s*=/.test(source)
+      !/\.renderPage\s*=/.test(source)
       || !/__CreatePage\(/.test(source)
     ) {
       fail(

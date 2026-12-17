@@ -6,13 +6,19 @@
  * Main Thread (Lepus) bootstrap entry.
  *
  * Injected by vue-lynx/plugin as the sole content of the
- * main-thread bundle.  Sets up:
- *   - globalThis.processData   – required by Lynx Lepus runtime (data processor)
- *   - globalThis.renderPage    – creates the Lynx page root (id=1)
- *   - globalThis.updatePage    – no-op stub (required by Lynx Lepus runtime)
+ * main-thread bundle.  Host lifecycle inputs (renderPage, updatePage,
+ * updateGlobalProps, processData, ...) are owned by
+ * `@lynx-js/lynx-runtime/mts`; this module registers on top of it:
+ *   - onRenderPage             – creates the Lynx page root (id=1)
  *   - globalThis.vuePatchUpdate – receives ops from Background Thread
  */
 
+import {
+  flushElementTree,
+  getSystemInfo,
+  onRenderPage,
+  setDataProcessor,
+} from '@lynx-js/lynx-runtime/mts';
 import {
   PAGE_ROOT_ID,
   TPL_EXECUTOR_REGISTRY_GLOBAL,
@@ -29,14 +35,12 @@ const g = globalThis as Record<string, unknown>;
 
 // Expose SystemInfo on globalThis (the worklet-runtime reads it).
 // In React's main-thread bundle this is done by the generated snapshot code.
-// Never clobber an engine-provided SystemInfo global: some environments
-// (e.g. the Lynx testing environment's main-thread context) define
-// `SystemInfo` directly without mirroring it on `lynx.SystemInfo` — first
-// screen code that measures against screen dimensions depends on it.
-g['SystemInfo'] =
-  (typeof lynx !== 'undefined'
-    && (lynx as { SystemInfo?: unknown }).SystemInfo)
-    ?? g['SystemInfo'] ?? {};
+// getSystemInfo() aliases `lynx.SystemInfo` onto the global when the engine
+// did not define one, and never clobbers an engine-provided global: some
+// environments (e.g. the Lynx testing environment's main-thread context)
+// define `SystemInfo` directly without mirroring it on `lynx.SystemInfo` —
+// first screen code that measures against screen dimensions depends on it.
+g['SystemInfo'] ??= getSystemInfo();
 
 // Register runOnBackground as a global — extracted LEPUS worklet code calls it
 // as a bare identifier (the SWC transform generates `runOnBackground(_jsFnK)`).
@@ -66,17 +70,18 @@ g[TPL_REGISTER_GLOBAL] = (
 //   globalThis.runWorklet, globalThis.registerWorkletInternal,
 //   globalThis.lynxWorkletImpl (with Element class, Animation, etc.)
 
-// Lynx Lepus runtime requires globalThis.processData to be set.
-// It is called to transform initial data before renderPage runs.
-// For Vue we have no data processors, so just pass data through.
-g['processData'] = function(data: unknown, _processorName?: string): unknown {
-  return data ?? {};
-};
+// Lynx calls processData to transform initial data before renderPage runs.
+// For Vue we have no data processors, so just pass data through (the runtime
+// normalises absent data to `{}`).
+setDataProcessor((data) => data);
 
 // Lynx calls renderPage on the Main Thread first (before Background JS runs).
 // We create the root page element and store it as id=1 so Background ops that
 // target the root can resolve it correctly.
-g['renderPage'] = function(_data: unknown): void {
+//
+// updatePage / updateGlobalProps need no listener: Vue has no data binding on
+// the Main Thread, and the runtime installs safe defaults for both.
+onRenderPage(() => {
   // Clear all element state from the previous page. This is essential for:
   // 1. Testing: prevents duplicate batch detection from skipping ops
   //    when ShadowElement IDs restart from 2 between test renders.
@@ -93,18 +98,8 @@ g['renderPage'] = function(_data: unknown): void {
   // code on the MT layer is stripped to worklet registrations, so no app
   // ever registers).
   runIfrRender();
-  __FlushElementTree(page);
-};
-
-// Lynx may call updatePage / updateGlobalProps after data changes.
-// We have no data binding on Main Thread, so these are no-ops.
-g['updatePage'] = function(_data: unknown): void {
-  // no-op: Vue Main Thread has no direct data binding
-};
-
-g['updateGlobalProps'] = function(_data: unknown): void {
-  // no-op
-};
+  flushElementTree();
+});
 
 // Called by the BG Thread via callLepusMethod('vuePatchUpdate', { data }).
 g['vuePatchUpdate'] = function({ data }: { data: string }): void {

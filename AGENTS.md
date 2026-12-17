@@ -39,12 +39,21 @@ When investigating runtime errors in Lynx bundles:
 | `packages/vue-lynx/plugin/src/loaders/worklet-loader.ts`    | BG worklet transform (JS target)                                  |
 | `packages/vue-lynx/plugin/src/loaders/worklet-loader-mt.ts` | MT worklet transform (LEPUS target)                               |
 | `packages/vue-lynx/plugin/src/loaders/worklet-utils.ts`     | Shared: `extractLocalImports`, `extractRegistrations`             |
-| `packages/vue-lynx/main-thread/src/entry-main.ts`           | MT bootstrap: renderPage, vuePatchUpdate, worklet-runtime loading |
+| `packages/vue-lynx/main-thread/src/entry-main.ts`           | MT bootstrap: onRenderPage, vuePatchUpdate, worklet-runtime loading |
 | `packages/vue-lynx/main-thread/src/ops-apply.ts`            | MT ops interpreter: switch loop over flat ops array               |
 | `packages/vue-lynx/main-thread/src/ifr.ts`                  | IFR: MT first-screen render + hydration of BG's initial batches   |
 | `packages/vue-lynx/plugin/src/compiler/element-template-transform.ts` | Element templates: compile-time lowering of static subtrees |
 | `packages/vue-lynx/runtime/src/element-template.ts`         | Element templates: BG-side registry + lowered-vnode contract      |
 | `packages/vue-lynx/runtime/src/index.ts`                    | BG custom renderer: createApp, ShadowElement tree, ops buffer     |
+
+### Host Bindings (`@lynx-js/lynx-runtime`)
+
+Host lifecycle and cross-thread plumbing go through `@lynx-js/lynx-runtime`, not raw globals:
+
+- **Main Thread** (`@lynx-js/lynx-runtime/mts`): `onRenderPage`, `setDataProcessor`, `flushElementTree` (page-root flushes), `sendMessage`/`onMessage`, `getSystemInfo`. Do not assign `globalThis.renderPage` / `updatePage` / `updateGlobalProps` / `processData` — the runtime owns them.
+- **Background Thread** (`@lynx-js/lynx-runtime/bts`): `bindPage()` returns the page handle; events (`setEventHandler`), global events (`onGlobalEvent`), and worklet messages (`sendMessage`/`onMessage`) hang off it. `bindPage()` needs `lynx.getApp()`, so it must not run during the IFR main-thread render (guard with `isIfrMainThread()`).
+- **Still hand-wired** (not covered by the runtime): the ops transport (`lynx.getNativeApp().callLepusMethod('vuePatchUpdate')` → `globalThis.vuePatchUpdate`), `tt.OnLifecycleEvent`, and list-subtree `__FlushElementTree(list|item, options)`.
+- Tests run on `@lynx-js/testing-environment@^0.4.0`. `bindPage()` needs 0.3.4 or newer (the first release exposing `lynx.getApp()`); the environment is built with `new LynxTestingEnv({ window: jsdom.window })` and the document is reached via `env.env.window`.
 
 ### Upstream Tests (`packages/upstream-tests/`)
 

@@ -6,12 +6,12 @@
  * Background Thread bootstrap entry.
  *
  * Injected by vue-lynx/plugin as the first import of every
- * background bundle.  Sets up event routing so that native-dispatched events
- * reach our Vue handlers.
- *
- * Lynx routes native events via lynxCoreInject.tt.publishEvent (not
- * globalThis.publishEvent), so we must assign to both to cover all versions.
+ * background bundle.  Binds this bundle to its Lynx page through
+ * `@lynx-js/lynx-runtime/bts` and sets up event routing so that
+ * native-dispatched events reach our Vue handlers.
  */
+
+import { bindPage } from '@lynx-js/lynx-runtime/bts';
 
 import { publishEvent } from './event-registry.js';
 import { onLifecycleEvent } from './global-events.js';
@@ -24,38 +24,33 @@ declare var lynxCoreInject:
   | {
     tt?: {
       OnLifecycleEvent?: (event: [string, unknown]) => void;
-      publishEvent?: (handlerName: string, data: unknown) => void;
       [key: string]: unknown;
     };
   }
   | null
   | undefined;
 
-const g = globalThis as Record<string, unknown>;
+// Bind synchronously during bootstrap: this captures the page (App instance)
+// that is currently loading, so later asynchronous work stays attached to it
+// even when several pages share one background context (LynxGroup).
+//
+// Native events are delivered as (sign, data) for page events and
+// (componentId, sign, data) for component events; the runtime normalises both
+// into one handler.  Signs are globally unique, so componentId is not needed.
+bindPage().setEventHandler((sign, data) => publishEvent(sign, data));
 
-// Primary path: lynxCoreInject.tt.publishEvent (used by modern Lynx)
+// Fallback kept from before the lynx-runtime migration: some older Lynx SDKs
+// call globalThis.publishEvent directly instead of going through the App.
+(globalThis as Record<string, unknown>)['publishEvent'] = publishEvent;
+
+// Main-thread → background lifecycle events (`__OnLifecycleEvent`) are not
+// covered by @lynx-js/lynx-runtime, so that single slot stays hand-wired.
 if (typeof lynxCoreInject !== 'undefined' && lynxCoreInject?.tt) {
   const tt = lynxCoreInject.tt;
   const prevOnLifecycleEvent = tt.OnLifecycleEvent;
 
-  tt.publishEvent = publishEvent;
   tt.OnLifecycleEvent = (event: [string, unknown]) => {
     onLifecycleEvent(event);
     prevOnLifecycleEvent?.(event);
   };
-  tt['publicComponentEvent'] = (
-    _cid: string,
-    sign: string,
-    data: unknown,
-  ) => {
-    publishEvent(sign, data);
-  };
 }
-
-// Fallback: some older Lynx SDKs call globalThis.publishEvent directly
-g['publishEvent'] = publishEvent;
-
-// updatePage – Vue's reactivity handles all updates automatically.
-g['updatePage'] = function(_data: unknown): void {
-  // no-op for MVP
-};

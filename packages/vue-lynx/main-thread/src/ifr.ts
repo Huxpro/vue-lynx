@@ -41,6 +41,7 @@
  * BG side stamps `_execId` (required for `runOnBackground`).
  */
 
+import { flushElementTree, isDestroyed } from '@lynx-js/lynx-runtime/mts';
 import {
   IFR_APPLY_OPS_GLOBAL,
   IFR_MOUNT_APPS_GLOBAL,
@@ -396,7 +397,7 @@ function teardownIfrTree(): void {
       const el = elements.get(id);
       if (el) __RemoveElement(page, el);
     }
-    __FlushElementTree(page);
+    if (!isDestroyed()) flushElementTree();
   }
   for (const id of createdIds) elements.delete(id);
 

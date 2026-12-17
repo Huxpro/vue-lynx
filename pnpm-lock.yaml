@@ -699,8 +699,8 @@ importers:
   packages/ifr-bench:
     dependencies:
       '@lynx-js/testing-environment':
-        specifier: ^0.1.2
-        version: 0.1.11
+        specifier: ^0.4.0
+        version: 0.4.0
       '@vue/compiler-dom':
         specifier: ^3.5.0
         version: 3.5.30
@@ -721,8 +721,8 @@ importers:
   packages/testing-library:
     devDependencies:
       '@lynx-js/testing-environment':
-        specifier: ^0.1.11
-        version: 0.1.11
+        specifier: ^0.4.0
+        version: 0.4.0
       '@testing-library/dom':
         specifier: ^10.4.1
         version: 10.4.1
@@ -748,8 +748,8 @@ importers:
   packages/upstream-tests:
     devDependencies:
       '@lynx-js/testing-environment':
-        specifier: ^0.1.11
-        version: 0.1.11
+        specifier: ^0.4.0
+        version: 0.4.0
       '@vue/compiler-dom':
         specifier: ^3.5.0
         version: 3.5.30
@@ -777,6 +777,9 @@ importers:
       '@lynx-js/css-extract-webpack-plugin':
         specifier: ^0.7.0
         version: 0.7.0(@lynx-js/template-webpack-plugin@0.10.5(@lynx-js/lynx-core@0.1.3)(tslib@2.8.1))(webpack@5.105.4)
+      '@lynx-js/lynx-runtime':
+        specifier: 0.0.3
+        version: 0.0.3
       '@lynx-js/react':
         specifier: ^0.116.5
         version: 0.116.5(@lynx-js/types@3.7.0)(@types/react@19.2.14)
@@ -820,6 +823,8 @@ importers:
       typescript:
         specifier: ^5.0.0
         version: 5.9.3
+
+  packages/vue-lynx-sparkling-template: {}
 
   website:
     dependencies:
@@ -1439,6 +1444,10 @@ packages:
   '@lynx-js/lynx-core@0.1.3':
     resolution: {integrity: sha512-uWzKKYJUK4Q09ZRZxWSAFINnmZb9piWPbvWF9SkLn+3snBl9u/BJa4ekPRcKWAhBmpbtxWH1x27fxe3Q3p5l3Q==}
 
+  '@lynx-js/lynx-runtime@0.0.3':
+    resolution: {integrity: sha512-dtEconaUs8jjUuxl6aepscsi0FSP/J1ahHZuJZ2WhqgRcnI2DgLA/Kjy+1cXRrPrZyV69Yj1jb4PYN9ANfVPXQ==}
+    engines: {node: '>=18'}
+
   '@lynx-js/qrcode-rsbuild-plugin@0.4.6':
     resolution: {integrity: sha512-KHnvkccapEWEtfRMJ4GxNoZDsv8c0RlfNfc3la/z8G2eP+vb8VtKG1Atk2FVagUVnJcuePeuue8LaivzoM/Irw==}
     engines: {node: '>=18'}
@@ -1478,8 +1487,8 @@ packages:
     resolution: {integrity: sha512-2wl6BM2dfWs2W++FLeGjhh1z5wgUdhrITZ9pXteEXoZXDx6/28+mpaLFKUX2/Q13tUgjRXI7IfZKBNCwUGe5Gg==}
     engines: {node: '>=18'}
 
-  '@lynx-js/testing-environment@0.1.11':
-    resolution: {integrity: sha512-mpexU1pHHSNUKWbogKF1uuIAzrodHQh5j3uo2a2eY6O2vro76rqcIpCidSYHLQfkQUuzIP+gVPNJePRqY29g4A==}
+  '@lynx-js/testing-environment@0.4.0':
+    resolution: {integrity: sha512-o2RmtiA6/pVPWDHXdhtThIGZg5nhssMW527jjPYsPvpKbsxxjiL3W95ZVbCmVZ+bnTYekWB5+Xe8KFJ0K//syg==}
 
   '@lynx-js/type-element-api@0.0.3':
     resolution: {integrity: sha512-e8+V1aU9VD6fmVJhS1VoE5ZxUD2udhEtTTsGBj2jlxYNscND2V6fyYFGF/dUPN+s9EwRiB80vUY/Im8tYSsMWA==}
@@ -6824,6 +6833,8 @@ snapshots:
   '@lynx-js/lynx-core@0.1.3':
     optional: true
 
+  '@lynx-js/lynx-runtime@0.0.3': {}
+
   '@lynx-js/qrcode-rsbuild-plugin@0.4.6': {}
 
   '@lynx-js/react@0.116.5(@lynx-js/types@3.7.0)(@types/react@19.2.14)':
@@ -6908,7 +6919,7 @@ snapshots:
       - '@lynx-js/lynx-core'
       - tslib
 
-  '@lynx-js/testing-environment@0.1.11': {}
+  '@lynx-js/testing-environment@0.4.0': {}
 
   '@lynx-js/type-element-api@0.0.3': {}
 
