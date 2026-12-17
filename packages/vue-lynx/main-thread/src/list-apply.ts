@@ -60,6 +60,13 @@ const listItemPlatformInfo = new Map<number, Record<string, unknown>>();
 /** bgIds whose platform info changed since last flush */
 const dirtyPlatformInfo = new Set<number>();
 
+/**
+ * bgIds of list items the native list has asked for (`componentAtIndex`) and
+ * that are therefore real children of their `<list>`. Items the list never
+ * materialized exist only in `listItems` and have no parent to detach from.
+ */
+const attachedItems = new Set<number>();
+
 // ---------------------------------------------------------------------------
 // Diff (exported for unit tests)
 // ---------------------------------------------------------------------------
@@ -180,8 +187,10 @@ function createListCallbacks(bgId: number): {
   ): number | undefined => {
     const items = listItems.get(bgId);
     if (!items || cellIndex < 0 || cellIndex >= items.length) return undefined;
-    const item = items[cellIndex]!.el;
+    const entry = items[cellIndex]!;
+    const item = entry.el;
     __AppendElement(list, item);
+    attachedItems.add(entry.bgId);
     const sign = __GetElementUniqueID(item);
     __FlushElementTree(item, {
       triggerLayout: true,
@@ -208,8 +217,10 @@ function createListCallbacks(bgId: number): {
         elementIDs.push(-1);
         continue;
       }
-      const item = items[cellIndex]!.el;
+      const entry = items[cellIndex]!;
+      const item = entry.el;
       __AppendElement(list, item);
+      attachedItems.add(entry.bgId);
       elementIDs.push(__GetElementUniqueID(item));
     }
     __FlushElementTree(list, {
@@ -294,16 +305,25 @@ export function insertListItem(
   }
 }
 
-/** Drop a child from the live list array (hard remove). */
-export function removeListItem(parentId: number, childId: number): void {
+/**
+ * Drop a child from the live list array (hard remove).
+ *
+ * @returns whether the item is an actual child of the `<list>` element and so
+ * still has to be detached with `__RemoveElement`. Items the native list never
+ * requested were never appended; removing them from a parent they are not in
+ * is an error.
+ */
+export function removeListItem(parentId: number, childId: number): boolean {
+  const wasAttached = attachedItems.delete(childId);
   const items = listItems.get(parentId);
-  if (!items) return;
+  if (!items) return wasAttached;
   const idx = items.findIndex((entry) => entry.bgId === childId);
-  if (idx === -1) return;
+  if (idx === -1) return wasAttached;
   items.splice(idx, 1);
   itemKeyMap.delete(childId);
   listItemPlatformInfo.delete(childId);
   dirtyPlatformInfo.delete(childId);
+  return wasAttached;
 }
 
 /** Store a platform-info attribute; mark dirty for updateAction if already flushed. */
@@ -385,6 +405,7 @@ export function resetListState(): void {
   itemKeyMap.clear();
   listItemPlatformInfo.clear();
   dirtyPlatformInfo.clear();
+  attachedItems.clear();
 }
 
 /** Test helper: current live item bgIds for a list. */

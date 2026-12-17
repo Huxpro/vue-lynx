@@ -70,13 +70,7 @@ import { LynxTestingEnv } from '@lynx-js/testing-environment';
 
 // Create the testing environment
 const jsdom = new JSDOM('<!DOCTYPE html><html><body></body></html>');
-// vue-lynx 通过 `@lynx-js/lynx-runtime` 绑定页面，它使用 `lynx.getApp()` 解析
-// 页面的 App 对象；`@lynx-js/testing-environment` 在 0.3.4 之前没有提供该方法。
-(globalThis as any).onInjectBackgroundThreadGlobals = (target: any) => {
-  target.lynx.getApp ??= () => target.lynxCoreInject.tt;
-};
-
-const lynxTestingEnv = new LynxTestingEnv(jsdom);
+const lynxTestingEnv = new LynxTestingEnv({ window: jsdom.window });
 (globalThis as any).lynxTestingEnv = lynxTestingEnv;
 
 // Wire Main Thread globals

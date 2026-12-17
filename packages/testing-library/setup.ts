@@ -17,15 +17,7 @@ import { LynxTestingEnv } from '@lynx-js/testing-environment';
 // --- Create the testing environment -----------------------------------------
 
 const jsdom = new JSDOM('<!DOCTYPE html><html><body></body></html>');
-// `@lynx-js/lynx-runtime/bts` resolves the page through `lynx.getApp()`, which
-// real hosts (lynx-core) provide but @lynx-js/testing-environment only added
-// in 0.3.4.  Mirror that release: expose the same App object the AMD wrapper
-// injects as `lynxCoreInject.tt`.  The hook runs for every (re)injection.
-(globalThis as any).onInjectBackgroundThreadGlobals = (target: any) => {
-  target.lynx.getApp ??= () => target.lynxCoreInject.tt;
-};
-
-const lynxTestingEnv = new LynxTestingEnv(jsdom);
+const lynxTestingEnv = new LynxTestingEnv({ window: jsdom.window });
 
 // Expose globally so render() / fireEvent() can access it.
 (globalThis as any).lynxTestingEnv = lynxTestingEnv;

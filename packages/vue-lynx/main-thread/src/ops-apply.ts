@@ -166,9 +166,13 @@ export function applyOps(ops: unknown[], flush = true): void {
           if (isListParent(parentId)) {
             // Keep listItems / update-list-info in sync — otherwise Reset
             // re-inserts the same item-keys and native list errors 2202.
-            removeListItem(parentId, childId);
+            // Only items the native list materialized are its children.
+            if (removeListItem(parentId, childId)) {
+              __RemoveElement(parent, child);
+            }
+          } else {
+            __RemoveElement(parent, child);
           }
-          __RemoveElement(parent, child);
         }
         break;
       }

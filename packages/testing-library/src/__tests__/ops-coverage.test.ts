@@ -307,6 +307,42 @@ describe('native list element · mutations', () => {
     expect(info.insertAction).toEqual([]);
   });
 
+  it('detaches only the items the native list materialized', async () => {
+    const items = ref(['A', 'B', 'C']);
+    const { container } = render(mountKeyedList(items));
+    const listEl = container.querySelector('list')! as Element & {
+      componentAtIndex(
+        list: Element,
+        listID: number,
+        cellIndex: number,
+        operationID: number,
+      ): number | undefined;
+    };
+
+    // Items live only in the main-thread list registry until native asks for
+    // them. Materialize A (index 0); B and C stay unattached.
+    const env = (globalThis as any).lynxTestingEnv;
+    env.switchToMainThread();
+    listEl.componentAtIndex(listEl, 0, 0, 1);
+    env.switchToBackgroundThread();
+    expect(listEl.children.length).toBe(1);
+
+    // Removing a never-materialized item must not call __RemoveElement on a
+    // parent it is not in (an error in the engine and the testing env).
+    items.value = ['A', 'C'];
+    await nextTick();
+    await nextTick();
+    expect(latestListInfo(listEl)!.removeAction).toEqual([1]);
+    expect(listEl.children.length).toBe(1);
+
+    // Removing the materialized item detaches it for real.
+    items.value = ['C'];
+    await nextTick();
+    await nextTick();
+    expect(latestListInfo(listEl)!.removeAction).toEqual([0]);
+    expect(listEl.children.length).toBe(0);
+  });
+
   it('remove then restore same keys does not duplicate item-keys', async () => {
     const items = ref(['A', 'B', 'C', 'D']);
     const { container } = render(mountKeyedList(items));
